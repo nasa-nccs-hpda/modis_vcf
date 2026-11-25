@@ -23,6 +23,12 @@ compositor can build its composites only at the label pixels of a training manif
 - `TileComposites.buildTile(keysManifest=...)`, `keysFromManifest`, `keysInfo` (recorded in composites.json); year spec
   `"compositeKeys"` (splits only: no mapTiles, every fitted model `splitOnly`, Terra only); `makeComposites --keys`.
 - Tests: `tests/test_DailiesKeys.py` (8 tests: keys mode = full mode at the keys on synthetic days, four option sets). 105 passed.
+- **Fix (2026-11-25; hash filled in by the next commit): a day with no compact `_c` datasets no longer crashes `readDay`.** C7 daily
+  files of a near-empty day (Terra h31v09 2026 DOY 008, reprocessed 2026-11: 6 of 1.44 M 1 km pixels observed) carry no `<name>_c`
+  arrays, because no pixel has a second observation; `readDay` read `BAND31_c` unconditionally (KeyError). New `compact()` returns an
+  empty array then, and `Pick1km.take` already uses layer 1 or fill. **Exact** for every file with `_c` arrays (h31v09 2026-01-07 and
+  01-09: all readDay fields identical to `4300f16`). Test `test_compact_missing_is_empty`. Found in the pooled bare dailies run
+  (Reports/composite_eval/Pooled_Bare_Dailies_Results.md).
 - Evidence on real data: `FullRuns/AT_pooledbare_dailies_20261119/gates` (2026-11-19, 4 / 4 PASS, `VCF_MOD44_DIR` unset): 2019 h16v02
   (10,000 keys) and h20v06 (170,067 keys): G0 composites = the B2 composites at every key (8 bands x 8 periods, qa, cloudfb,
   fbclass), fill elsewhere; G1 the 21 bare predictors at the B2 bare split's keys = its xTrain / xTest rows (h16v02 8,014 / 1,986,

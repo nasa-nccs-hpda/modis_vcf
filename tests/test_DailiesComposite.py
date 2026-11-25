@@ -96,6 +96,18 @@ def test_pick1km():
     assert v.tolist() == [[10, 10, 21, 22], [10, -1, 22, -1]]        # pointer past the list (3 > 2 extra) = missing
 
 
+
+def test_compact_missing_is_empty(tmp_path):
+    """A near-empty day has no `<name>_c` datasets: read as empty, so layer-1 pixels keep their value and the rest is fill."""
+    import h5py
+    with h5py.File(tmp_path / 'd.h5', 'w') as h:
+        h['x_c'] = np.array([5, 6], np.int16)
+        assert DC.compact(h, 'x_c').tolist() == [5, 6]
+        assert DC.compact(h, 'y_c').size == 0
+        pk = DC.Pick1km(np.array([[1, 0]]), np.array([[0, 0, 255, 255], [0, 0, 255, 255]]))
+        v = pk.take(np.array([[10, 20]], np.int16), DC.compact(h, 'y_c'), -1)
+    assert v.tolist() == [[10, 10, -1, -1], [10, 10, -1, -1]]
+
 # ---------------------------------------------------------------------------- AquaFill
 def _period(root, tile, period, cls, b6n=None, value=0, qa=1):
     (root / '2-Composites').mkdir(parents=True, exist_ok=True)

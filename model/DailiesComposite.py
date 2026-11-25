@@ -144,6 +144,12 @@ class Pick1km:
         return np.where(self.fill | self.bad, fill, v).astype(layer1.dtype)
 
 
+def compact(h, name):
+    """The compact array `name` (`<field>_c`), or an empty array when the file has none: a day where no pixel has a second
+    observation (almost no data) carries no `_c` datasets at all."""
+    return h[name][:] if name in h else np.zeros(0, np.int16)          # Pick1km.take then uses layer 1 or fill
+
+
 def readDay(root: str, tile: str, day: datetime.date, sensor: Sensor, keys: np.ndarray = None) -> tuple:
     """(fields on the 250 m grid, {product: file}); fields is None when a file is missing.  keys (flat 250 m indices):
     each field cut to those pixels (1-D), after the whole day is read."""
@@ -163,17 +169,17 @@ def readDay(root: str, tile: str, day: datetime.date, sensor: Sensor, keys: np.n
         d['Band_%d' % i] = up(ga[G5 + 'sur_refl_b%02d_1' % i][:], 2)
 
     pk = Pick1km(ga[G1 + 'num_observations_1km'][:], ga[G5 + 'iobs_res_1'][:])
-    t = pk.take(tb[TB + 'BAND31_1'][:], tb['BAND31_c'][:], 0)
+    t = pk.take(tb[TB + 'BAND31_1'][:], compact(tb, 'BAND31_c'), 0)
     d['b31_over'] = up(t > 32767, 2)
     d['Band_31'] = up(np.minimum(t, 32767).astype(np.int16), 2)
-    d['state'] = up(pk.take(ga[G1 + 'state_1km_1'][:], ga['state_1km_c'][:], 65535), 2)
-    d['solz'] = up(pk.take(ga[G1 + 'SolarZenith_1'][:], ga['SolarZenith_c'][:], -32767), 2)      # x0.01 deg
-    d['vz'] = up(pk.take(ga[G1 + 'SensorZenith_1'][:], ga['SensorZenith_c'][:], -32767), 2)
+    d['state'] = up(pk.take(ga[G1 + 'state_1km_1'][:], compact(ga, 'state_1km_c'), 65535), 2)
+    d['solz'] = up(pk.take(ga[G1 + 'SolarZenith_1'][:], compact(ga, 'SolarZenith_c'), -32767), 2)      # x0.01 deg
+    d['vz'] = up(pk.take(ga[G1 + 'SensorZenith_1'][:], compact(ga, 'SensorZenith_c'), -32767), 2)
     d['layer1_1km'] = up(pk.layer1, 2)
     d['qc500'] = up(ga[G5 + 'QC_500m_1'][:], 2)
     # Same overpass: GQ's granule and orbit equal those of GA's 1 km observation (the index may differ; the granule not).
-    gran = up(pk.take(ga[G1 + 'granule_pnt_1'][:], ga['granule_pnt_c'][:], 255), 2)
-    orb = up(pk.take(ga[G1 + 'orbit_pnt_1'][:], ga['orbit_pnt_c'][:], -1), 2)
+    gran = up(pk.take(ga[G1 + 'granule_pnt_1'][:], compact(ga, 'granule_pnt_c'), 255), 2)
+    orb = up(pk.take(ga[G1 + 'orbit_pnt_1'][:], compact(ga, 'orbit_pnt_c'), -1), 2)
     d['same'] = up(~(pk.fill | pk.bad), 2) & (gq[GQ + 'granule_pnt_1'][:] == gran) & \
         (gq[GQ + 'orbit_pnt_1'][:] == orb) & (gran != 255)
 
