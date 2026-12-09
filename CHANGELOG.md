@@ -33,6 +33,12 @@ compositor can build its composites only at the label pixels of a training manif
   (10,000 keys) and h20v06 (170,067 keys): G0 composites = the B2 composites at every key (8 bands x 8 periods, qa, cloudfb,
   fbclass), fill elsewhere; G1 the 21 bare predictors at the B2 bare split's keys = its xTrain / xTest rows (h16v02 8,014 / 1,986,
   h20v06 136,045 / 34,022). Per-pixel work per period 0-5 s (full mode about 15 min); a period is now read-bound, 4-9 min.
+- **Pooled bare model from dailies (model, not code; lead adopted P26-D 2026-11-25, release file 2026-12-09):** for runs with
+  `"input": "dailies"`, `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` (1.9 GB; unzips to the 5.0 GB `.tar`) is attached to the v2.0.2 release: the v1.9.0 recipe
+  (35 bare tiles, labels 7.0.1, 21 predictors, pooled split seed 0, rf 60 / sqrt / leaf 1 / seed 0, compact forest) on B2 dailies
+  composites, years 2000-2025. Arrays copied byte for byte from the evaluated model. `"input": "mod44c"` keeps the v1.9.0 model. Evidence:
+  the project's Reports/composite_eval/Pooled_Bare_Dailies_Results.md and P26D_TimeSeries_Results.md (6 tiles x 2000-2025, as stable
+  as the v1.9.0 model). docs/RUNNING.md (pooled bare model) gives the checksums and the spec lines.
 - **Version in the files:** PGEVersion / LocalVersionID and the composites' `composites.json` code tag say 2.0.2 (lead 2026-12-09).
   Metadata only; no value changes.
 
@@ -88,7 +94,7 @@ only a warning, because a missing granule is a `RuntimeError` that the MOD44C pa
 - **Rules that apply only to MOD44C** are left out for dailies composites: zenith-only NDVI on the Greenland tiles and the low-sun
   cache guard (the compositor clamps low sun itself). The cloud-fallback tree blend is allowed only with `"input": "mod44c"`.
 - **Models:** the tree model is fitted every year, as in v1.9.0: on Terra composites for MOD44B and on Aqua-fill composites for
-  MCD44B. Non-vegetated uses the v1.9.0 pooled bare model until a pooled model from dailies is fitted.
+  MCD44B. Non-vegetated uses the v1.9.0 pooled bare model until a pooled model from dailies is fitted (done: v2.0.2).
 - **Evidence:** exactness gates against the Aqua-Terra Experiment runs, `FullRuns/AT_v200gates2_20261119` (2026-11-19, 38 / 38 PASS):
   Terra composites = B2 and Aqua-fill composites + diagnostics = the Aqua fill run, byte for byte on the 7 standard tiles; maps equal
   the runs' maps; `"input": "mod44c"` = v1.9.0 byte for byte (h09v05, h12v09); each composite option reproduces its experiment

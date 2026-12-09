@@ -244,6 +244,23 @@ The year then has no `split:bare` or `fit:bare` task. With `"sha256"` given, `ru
 top-N file against that file (format of `sha256sum`: `<hash>  <path>`, paths relative to the file's folder) before its first task, and
 stops on any mismatch or unlisted file.
 
+**With `"input": "dailies"` (v2.0.2): the pooled bare model from dailies.** Runs on dailies composites use a pooled bare model
+fitted on dailies composites: the same 35 bare training tiles, labels, 21 predictors and recipe, years 2000-2025 (11,104,177 rows;
+lead 2026-11-25). It is attached to the [v2.0.2 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v2.0.2) as
+`pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` (1.9 GB; SHA-256 `927c84a58d41081a4de17845b0c24ab6f1e6fee12516cc37a5517471dd3c1a6c`, in
+`pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz.sha256`). Unzipped it is `pctbare_pooled_dailies_2000-2025_v2.0.2.tar` (5.0 GB; SHA-256
+`6c5bfed83540c7ca2fa2a1dfe0680d39f1fd158298b86dfc4b84878e35c9d9e3`, in `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.sha256`). The archive holds one folder,
+`pctbare_pooled_dailies_2000-2025/`, laid out as above (`pctbare_pooled_dailies_2000-2025.cf/`, `pctbare_pooled_dailies_2000-2025TopN.bin`, `pctbare_pooled_dailies_2000-2025.sha256`); `pctbare_pooled_dailies_2000-2025.cf/meta.json` records the recipe and checksums.
+Download, check and unpack it the same way (release `v2.0.2`, these names), and give it in the dailies years' specs:
+
+```json
+  "bare": {"trainingType": "pctbare",
+           "fixed": {"model": ".../pctbare_pooled_dailies_2000-2025.cf", "topN": ".../pctbare_pooled_dailies_2000-2025TopN.bin",
+                     "sha256": ".../pctbare_pooled_dailies_2000-2025.sha256"}}
+```
+
+With `"input": "mod44c"` keep the v1.9.0 model above. Do not mix them: each model belongs to its input.
+
 **Rebuilding it** (only for a new version of the model; the result should be the delivered model):
 
 1. For each year 2000-2023, the year's bare split, with `"splitOnly": true` in `models.bare` and no `mapTiles` (the run builds the

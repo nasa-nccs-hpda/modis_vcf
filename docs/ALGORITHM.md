@@ -134,6 +134,8 @@ Random Forest regressions (scikit-learn 1.2.0, `view/fitAltModel.py`): 60 trees,
   462,670 of the 11.1 million rows (`model/PooledSplit.py`). The aim is a bare layer that does not change from year to year
   because of one year's spectral quirks, which a model fitted on a single year learns. Earlier versions fitted the
   bare model every year, like the tree model.
+  Runs on dailies composites (section 4a) use a second pooled bare model made the same way from dailies composites, years 2000-2025
+  (v2.0.2, `pctbare_pooled_dailies_2000-2025`); each model belongs to its input.
 
 Training rows are every labelled pixel; 20% are held out for testing by a hash of the pixel key (`model/TrainingManifest.py`).
 
