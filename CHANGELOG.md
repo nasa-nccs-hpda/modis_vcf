@@ -23,7 +23,7 @@ compositor can build its composites only at the label pixels of a training manif
 - `TileComposites.buildTile(keysManifest=...)`, `keysFromManifest`, `keysInfo` (recorded in composites.json); year spec
   `"compositeKeys"` (splits only: no mapTiles, every fitted model `splitOnly`, Terra only); `makeComposites --keys`.
 - Tests: `tests/test_DailiesKeys.py` (8 tests: keys mode = full mode at the keys on synthetic days, four option sets). 105 passed.
-- **Fix (2026-11-25; hash filled in by the next commit): a day with no compact `_c` datasets no longer crashes `readDay`.** C7 daily
+- **Fix (2026-11-25, `b906ab5`): a day with no compact `_c` datasets no longer crashes `readDay`.** C7 daily
   files of a near-empty day (Terra h31v09 2026 DOY 008, reprocessed 2026-11: 6 of 1.44 M 1 km pixels observed) carry no `<name>_c`
   arrays, because no pixel has a second observation; `readDay` read `BAND31_c` unconditionally (KeyError). New `compact()` returns an
   empty array then, and `Pick1km.take` already uses layer 1 or fill. **Exact** for every file with `_c` arrays (h31v09 2026-01-07 and
@@ -97,7 +97,15 @@ only a warning, because a missing granule is a `RuntimeError` that the MOD44C pa
 
 ---
 
-## Docs after v1.9.0 (branch `mcarrol2/dev`, merged into `mcarrol2/v2.0.0` 2026-11-19)
+## Docs after v1.9.0 (branch `mcarrol2/dev`, merged into `mcarrol2/v2.0.0` 2026-11-19 and 2026-12-09)
+
+### Tile lists for the training manifests (docs only, 2026-11-25, `3331a06`)
+
+**No code or value change.** `docs/RUNNING.md` (step 1) named `tree_tiles.txt` / `bare_tiles.txt` without saying they are lists the
+user makes, so they read as missing files. The lists now ship as `docs/tree_tiles.txt` (63 tiles) and `docs/bare_tiles.txt` (35),
+made from the tile ids in the label archive `VCF_training_labels_7.0.1.tar.gz`; the tree list equals the tile set of the archive's
+2019 tree manifest. Step 1 now gives the bare command in full, describes the file format, says that a product year needs only the
+tree manifest, and explains `--version` (a free-text label; the example now says `v1.9.0-2021`).
 
 ### DOI for v1.9.0 (docs only, 2026-11-13, `1645a62`)
 
