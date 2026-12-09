@@ -13,7 +13,7 @@ version are fitted with the recipe given here. Maintained with every code commit
 
 ---
 
-## Unreleased (v2.0.2, branch `mcarrol2/v2.0.0`): keys mode for training composites
+## v2.0.2 (tag `v2.0.2`, 2026-12-09, branch `mcarrol2/v2.0.0`): keys mode for training composites; near-empty daily files
 
 **No change to products** (keys mode is off unless asked for). For the pooled bare model from dailies (lead 2026-11-19), the
 compositor can build its composites only at the label pixels of a training manifest:
@@ -33,6 +33,8 @@ compositor can build its composites only at the label pixels of a training manif
   (10,000 keys) and h20v06 (170,067 keys): G0 composites = the B2 composites at every key (8 bands x 8 periods, qa, cloudfb,
   fbclass), fill elsewhere; G1 the 21 bare predictors at the B2 bare split's keys = its xTrain / xTest rows (h16v02 8,014 / 1,986,
   h20v06 136,045 / 34,022). Per-pixel work per period 0-5 s (full mode about 15 min); a period is now read-bound, 4-9 min.
+- **Version in the files:** PGEVersion / LocalVersionID and the composites' `composites.json` code tag say 2.0.2 (lead 2026-12-09).
+  Metadata only; no value changes.
 
 ---
 
