@@ -39,6 +39,11 @@ compositor can build its composites only at the label pixels of a training manif
   composites, years 2000-2025. Arrays copied byte for byte from the evaluated model. `"input": "mod44c"` keeps the v1.9.0 model. Evidence:
   the project's Reports/composite_eval/Pooled_Bare_Dailies_Results.md and P26D_TimeSeries_Results.md (6 tiles x 2000-2025, as stable
   as the v1.9.0 model). docs/RUNNING.md (pooled bare model) gives the checksums and the spec lines.
+- **The split of a dailies year never opens MOD44C (fix, 2026-12-09; hash filled in by the next commit).** `trainingManifest build`
+  built the MOD44C product type in every case, so a dailies split failed unless `VCF_MOD44_DIR` was set (our runs pointed it at an
+  empty folder), contrary to the docs. New option `--input {mod44c,dailies}` (default `mod44c`, unchanged), as on `makeMetrics` and
+  `vcfPredict`; the year driver passes `--input dailies` on dailies years. **Exact** (the split reads the same metrics files). Tests:
+  `test_split_commands_pass_input`, `test_split_cli_dailies_needs_no_mod44_dir`.
 - **Version in the files:** PGEVersion / LocalVersionID and the composites' `composites.json` code tag say 2.0.2 (lead 2026-12-09).
   Metadata only; no value changes.
 

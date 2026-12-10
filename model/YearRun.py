@@ -437,7 +437,8 @@ class YearRun(object):
             root, sls = (self.cloudFallbackRoot, ['--lowSun', 'off']) if arg == 'cloudFallbackTree' else (self.metricsRoot, ls)
             return [py + ['-m', 'modis_vcf.view.trainingManifest', 'build', '--manifest', m['manifest'],
                           '--predictors', m['predictors'], '--root', str(root), '-y', str(self.year),
-                          '-o', str(self.root / 'Python' / 'splits' / arg), '--workers', str(w.get('split', 6))] + sls]
+                          '-o', str(self.root / 'Python' / 'splits' / arg), '--workers', str(w.get('split', 6))] + sls +
+                    (['--input', 'dailies'] if self.input == 'dailies' else [])]
 
         if kind == 'fit':
             s, d, f = self.root / 'Python' / 'splits' / arg, self.root / 'Python' / 'models' / arg, m['fit']

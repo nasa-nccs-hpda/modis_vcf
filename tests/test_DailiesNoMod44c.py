@@ -53,3 +53,28 @@ def test_map_commands_pass_input(spec):                   # noqa: F811
     s.pop('cloudFallbackTree')
     c = _yr(d, s, 'spec2.json')._commands('map:h12v02')[0]
     assert c[c.index('--input') + 1] == 'dailies'
+
+
+def test_split_commands_pass_input(spec):                 # noqa: F811
+    """v2.0.2: the split of a dailies year never opens MOD44C (it needed VCF_MOD44_DIR before)."""
+    d, s = spec
+    assert '--input' not in _yr(d, s)._commands('split:tree')[0]
+    s['input'], s['dailiesDir'] = 'dailies', str(d)
+    s.pop('cloudFallbackTree')
+    c = _yr(d, s, 'spec2.json')._commands('split:tree')[0]
+    assert c[c.index('--input') + 1] == 'dailies'
+
+
+def test_split_cli_dailies_needs_no_mod44_dir(monkeypatch, tmp_path):
+    """trainingManifest build --input dailies hands TrainingManifest.build a no-input product type, with VCF_MOD44_DIR unset."""
+    from modis_vcf.view import trainingManifest as tm
+    seen = {}
+    monkeypatch.setattr(tm.TrainingManifest, 'build', lambda *a, **k: seen.setdefault('pt', a[4]))
+    (tmp_path / 'p.txt').write_text('CUnsMean13-Band_1')
+    argv = ['build', '--manifest', str(tmp_path / 'm.parq'), '--predictors', str(tmp_path / 'p.txt'), '--root', str(tmp_path),
+            '-y', '2019', '-o', str(tmp_path / 'out')]
+    monkeypatch.setattr('sys.argv', ['trainingManifest.py'] + argv + ['--input', 'dailies'])
+    assert tm.main() == 0
+    assert seen['pt'].inputDir is None
+    with pytest.raises(NoMod44cInput):
+        seen['pt'].findFile('h12v02', 2019, 65, ProductTypeMod44.BAND1)
