@@ -172,6 +172,37 @@ def test_aqua_available(tmp_path):
     assert TileComposites.aquaAvailable(str(tmp_path), 2019)
 
 
+def test_aqua_available_laads_layout(tmp_path):
+    """v2.0.2: <PRODUCT>/<year>/<doy>/<file> (the LAADS layout) is read too."""
+    d = tmp_path / 'MYD09GA' / '2020' / '070'
+    d.mkdir(parents=True)
+    (d / 'MYD09GA.A2020070.h12v09.007.x.h5').write_bytes(b'')                # after the processing year 2019
+    assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
+    d = tmp_path / 'MYD09GA' / '2020' / '064'
+    d.mkdir(parents=True)
+    (d / 'MYD09GA.A2020064.h12v09.007.x.h5').write_bytes(b'')                # its last day
+    assert TileComposites.aquaAvailable(str(tmp_path), 2019)
+
+
+def test_find_daily_both_layouts(tmp_path):
+    """v2.0.2: findDaily reads <PRODUCT>/<year>/<file> and <PRODUCT>/<year>/<doy>/<file>; the newest name wins."""
+    day = datetime.date(2019, 3, 6)                                          # DOY 065
+    assert DC.findDaily(str(tmp_path), 'MOD09GA', 'h12v09', day) is None
+    flat = tmp_path / 'MOD09GA' / '2019'
+    flat.mkdir(parents=True)
+    a = flat / 'MOD09GA.A2019065.h12v09.007.2026001000000.h5'
+    a.write_bytes(b'')
+    assert DC.findDaily(str(tmp_path), 'MOD09GA', 'h12v09', day) == str(a)
+    sub = flat / '065'
+    sub.mkdir()
+    b = sub / 'MOD09GA.A2019065.h12v09.007.2026002000000.h5'                 # newer production time
+    b.write_bytes(b'')
+    assert DC.findDaily(str(tmp_path), 'MOD09GA', 'h12v09', day) == str(b)
+    a.unlink()
+    assert DC.findDaily(str(tmp_path), 'MOD09GA', 'h12v09', day) == str(b)
+    assert DC.findDaily(str(tmp_path), 'MOD09GA', 'h12v10', day) is None
+
+
 def test_build_refuses_other_settings(tmp_path):
     root = tmp_path / 'h12v09' / '2019'
     root.mkdir(parents=True)

@@ -52,7 +52,7 @@ def isDailies(tileYearRoot) -> bool:
 
 
 def aquaAvailable(dailiesDir: str, year: int) -> bool:
-    """True when the dailies folder has any Aqua GA file (any tile) dated within the processing year."""
+    """True when the dailies folder has any Aqua GA file (any tile) dated within the processing year (either folder layout)."""
     days = {d.strftime('%Y%j') for p in DC.periods(year) for d in DC.daysOf(p)}
     prefix = S.AQUA.ga + '.A'
 
@@ -65,6 +65,10 @@ def aquaAvailable(dailiesDir: str, year: int) -> bool:
         with os.scandir(d) as it:
             for e in it:
                 if e.name.startswith(prefix) and e.name[len(prefix):len(prefix) + 7] in days:
+                    return True
+                # LAADS layout (v2.0.2): <PRODUCT>/<year>/<doy>/<file>
+                if e.is_dir() and len(e.name) == 3 and e.name.isdigit() and '%d%s' % (y, e.name) in days and \
+                        any(f.startswith(prefix) for f in os.listdir(e.path)):
                     return True
 
     return False

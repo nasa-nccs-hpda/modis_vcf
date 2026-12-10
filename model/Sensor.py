@@ -8,7 +8,8 @@ polar-night fill) are the same for every sensor and live in DailiesComposite.
 Terra and Aqua are described here.  Another sensor (e.g. VIIRS) would be a new description, plus an input reader if its
 files are laid out differently from the MODIS L2G products; the compositing rules would not change.
 
-Dailies folder layout (both sensors): <dailies root>/<PRODUCT>/<calendar year>/<PRODUCT>.A<yyyyddd>.<tile>.<collection>.*.h5
+Dailies folder layout (both sensors): <dailies root>/<PRODUCT>/<calendar year>/<PRODUCT>.A<yyyyddd>.<tile>.<collection>.*.h5,
+or the LAADS layout with a day-of-year folder: <dailies root>/<PRODUCT>/<calendar year>/<ddd>/<file> (v2.0.2).
 """
 
 from dataclasses import dataclass

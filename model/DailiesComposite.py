@@ -41,6 +41,7 @@ import glob
 import json
 import os
 import time
+from pathlib import Path
 from dataclasses import dataclass, asdict
 
 import h5py
@@ -107,10 +108,13 @@ def daysOf(period: str) -> list:
 
 
 def findDaily(root: str, product: str, tile: str, day: datetime.date, collection: str = '007') -> str:
-    """The newest daily file of a product, tile and day under <root>/<product>/<year>/, or None."""
-    f = glob.glob('%s/%s/%d/%s.A%d%03d.%s.%s.*.h5' % (root, product, day.year, product, day.year,
-                                                     day.timetuple().tm_yday, tile, collection))
-    return sorted(f)[-1] if f else None
+    """The newest daily file of a product, tile and day, or None.  Two folder layouts are read (v2.0.2):
+    <root>/<product>/<year>/<file> and the LAADS layout <root>/<product>/<year>/<doy>/<file>."""
+    doy = day.timetuple().tm_yday
+    name = '%s.A%d%03d.%s.%s.*.h5' % (product, day.year, doy, tile, collection)
+    f = glob.glob('%s/%s/%d/%s' % (root, product, day.year, name)) + \
+        glob.glob('%s/%s/%d/%03d/%s' % (root, product, day.year, doy, name))
+    return sorted(f, key=lambda p: Path(p).name)[-1] if f else None
 
 
 def hasDailies(root: str, sensor: Sensor, tile: str, period: str) -> bool:
