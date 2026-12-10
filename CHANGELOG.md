@@ -44,10 +44,16 @@ compositor can build its composites only at the label pixels of a training manif
   empty folder), contrary to the docs. New option `--input {mod44c,dailies}` (default `mod44c`, unchanged), as on `makeMetrics` and
   `vcfPredict`; the year driver passes `--input dailies` on dailies years. **Exact** (the split reads the same metrics files). Tests:
   `test_split_commands_pass_input`, `test_split_cli_dailies_needs_no_mod44_dir`.
-- **Dailies in the LAADS folder layout (2026-12-09; hash filled in by the next commit).** `findDaily` and `aquaAvailable` also read
+- **Dailies in the LAADS folder layout (2026-12-09, 8113c5f).** `findDaily` and `aquaAvailable` also read
   `<dailies>/<PRODUCT>/<year>/<doy>/<file>`, besides `<dailies>/<PRODUCT>/<year>/<file>`; with both, the newest file name wins.
   **Exact** for the old layout (3,285 lookups on the 2010 dailies: same files). Tests: `test_find_daily_both_layouts`,
   `test_aqua_available_laads_layout`.
+- **Docs: running without the year driver (2026-12-09).** RUNNING.md section B gives the training and prediction phases with the
+  command-line tools alone, for dailies (B1) and MOD44C (B2) input (MODAPS runs its own scripts; the MOD44C route was checked on
+  2026-11-25); dailies gaps; measured composite + metrics cost and the scheduler memory note.
+- Evidence for the dailies stand-alone route: Reports/project/v2.0.2_Standalone_Route_Check_Plan.md: check run 2026-12-09/10 (2010,
+  h12v09 / h12v01 / h20v06) **PASS** - composites, metrics, split, tree model, release-file bare model and all map layers identical
+  to the driver run; only version / time attributes and the bare model name in InputDataProducts differ.
 - **Version in the files:** PGEVersion / LocalVersionID and the composites' `composites.json` code tag say 2.0.2 (lead 2026-12-09).
   Metadata only; no value changes.
 

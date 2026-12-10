@@ -18,7 +18,7 @@ There are two ways to run it:
 - **The year driver** `view/runYear.py` (`model/YearRun.py`) runs all steps as a task graph from one JSON spec, on one or several
   machines sharing a run folder. It is how every product since v1.4.1 was made, and it is the reference for the order and the
   exact commands. Section A.
-- **Step by step**, with the commands the driver runs (section B), when your own scheduler runs the tasks.
+- **Step by step**, with your own scripts and no spec (section B): the commands for each phase, for both inputs.
 
 Set up the environment first ([BUILD.md](BUILD.md)). Input folders: `VCF_MOD44_DIR` (MOD44CH / MOD44CQ, `<dir>/<year>/*.h5` for
 Collection 7 or `*.hdf` for Collection 6.1, the year and the next year) and `VCF_MOD44W_DIR` (MOD44W, `<dir>/<year>/001/*.hdf`).
@@ -74,7 +74,7 @@ python -m modis_vcf.view.runYear metrics --spec spec.json --tile h12v09
 
 Output per tile: `<metrics root>/<tile>/<year>/{2-Composites, 3-Metrics, lowsun.json, lowsun_counts.csv}`; cloud-fallback tiles also
 `<cloud-fallback root>/<tile>/<year>/...` and `<counts dir>/<tile>_{counts_snow.npz, cloudfallback_used_count.npy, cloudfallback_periods.npz, cloudfallback_build.json}`.
-(`view/makeMetrics.py` builds the standard metrics alone, without the cloud-fallback composites.)
+(`view/makeMetrics.py` builds the standard metrics alone, without the cloud-fallback composites; without the driver, see section B.)
 
 ## Step 3: splits (per model, after the metrics of its training tiles)
 
@@ -177,7 +177,7 @@ Since v2.0.0 every spec must say where its composites come from. A spec without 
 
 ```json
  "input": "dailies",                                  (or "mod44c": MOD44C composites, exactly as v1.9.0)
- "dailiesDir": "/data/modis/C7_dailies",              <dailiesDir>/<PRODUCT>/<calendar year>/<PRODUCT>.A<yyyyddd>.<tile>.007.*.h5
+ "dailiesDir": "/data/modis/C7_dailies",              <dailiesDir>/<PRODUCT>/<calendar year>/[<doy>/]<PRODUCT>.A<yyyyddd>.<tile>.007.*.h5
  "aquaFill": false,                                   true: MCD44B (below); default false: MOD44B
  "compositeOptions": {},                              switches of DailiesComposite.CompositeOptions; defaults = B2 (leave empty)
  "workers": {"metrics": 8, "split": 6, "mapJobs": 8, "composite": 4}
@@ -189,7 +189,7 @@ computes the metrics as before.
 - **Inputs:** MOD09GA, MOD09GQ and MODTBGA for the 365 days of the processing year (DOY 065 to DOY 064 of the next year).
 - **Cost:** one composite period takes about 20 minutes and 23 GB per sensor. `workers.composite` periods are built at once, so
   `memGB.metrics` must cover `workers.composite` x 23 GB.
-- **MOD44C is never read** (v2.0.1): `VCF_MOD44_DIR` is not needed. If a composite or metric input is missing from the metrics
+- **MOD44C is never read** (v2.0.1; the split too since v2.0.2): `VCF_MOD44_DIR` is not needed. If a composite or metric input is missing from the metrics
   folder, the step stops with `NoMod44cInput` (rebuild the tile) instead of reading MOD44C or using an empty day.
 - **Settings that do not apply:** `cloudFallbackTree` is not allowed with dailies. `lowSun` and `lowSunCheck` do not affect the
   dailies composites, which clamp low sun themselves.
@@ -208,8 +208,121 @@ computes the metrics as before.
 at its label pixels (about 50 times less per-pixel work and memory); the values there equal full mode. Only for split-only years
 (no mapTiles, every fitted model `"splitOnly": true`), Terra only.
 
-**Without the year driver:** `python -m modis_vcf.view.makeComposites tile -o <metrics root> -y 2019 -t h12v09 --dailiesDir <dir>
-[--aquaFill --work <dir>]`, then `makeMetrics --input dailies` / `vcfPredict --input dailies` on that metrics root as usual (`--help` for single periods and merges).
+**Without the year driver:** section B1 gives every command (`makeComposites`, then `makeMetrics`, `trainingManifest build` and `vcfPredict`, each with `--input dailies`); `makeComposites --help` for single periods and merges.
+
+## B. Step by step, without the year driver (your own scripts)
+
+Every step of a year can be run with the command-line tools alone, without `runYear` and without a spec, in two phases per year:
+
+- **training:** the tree tiles (`docs/tree_tiles.txt`, 63) -> composites and metrics -> split -> fit -> the year's tree model;
+- **prediction:** every map tile -> composites and metrics -> the product file. It needs the year's tree model and the pooled bare model.
+
+What passes from training to prediction is the compact tree model, `models/tree/pcttree.cf/` with `models/tree/pcttreeTopN.bin`
+(about 5 GB). The `.bin` written by `fitAltModel` is needed only to make the `.cf` and can be deleted after. The pooled bare model
+is not fitted: it is the delivered file for the input used ([below](#the-pooled-bare-model-a-ready-made-model)).
+
+In the commands, `<std>` is the metrics root (one folder for the year; each tile writes `<std>/<tile>/<year>/`), `Y` the processing
+year and `T` a tile. A tile's training-phase composites and metrics can be kept for its map, so a tree tile is composited once.
+
+**Clean-up is yours:** without the driver nothing deletes intermediate files. A tile's `<std>/<tile>/<year>/` (composites and
+metrics) can be deleted once its map is written, and, on tree tiles, once the split is written.
+
+### B1. Dailies input (MOD44B from C7 Terra dailies)
+
+Environment: `VCF_MOD44W_DIR` (MOD44W) and, for operational files, `VCF_OUTPUT_COLLECTION=007`. `VCF_MOD44_DIR` is not used by any
+step below. The dailies folder `<dailies>` holds MOD09GA, MOD09GQ and MODTBGA (Collection 7, `.h5`) in either layout:
+`<dailies>/<PRODUCT>/<calendar year>/<file>` or the LAADS layout `<dailies>/<PRODUCT>/<calendar year>/<doy>/<file>`. A processing
+year reads DOY 065 of year Y to DOY 064 of year Y+1, so both calendar years must be there.
+
+```bash
+# --- Training phase (year Y) ---
+python -m modis_vcf.view.trainingManifest sample --labels '<labels>/pcttree/VCF_training_pcttree_{tile}.7.0.1.out' \
+    --tiles docs/tree_tiles.txt --trainingType pcttree -y Y --index position -o manifest_tree_Y.parq --version v2.0.2-Y
+# per tree tile T (docs/tree_tiles.txt):
+python -m modis_vcf.view.makeComposites tile -o <std> -y Y -t T --dailiesDir <dailies> --workers 4
+python -m modis_vcf.view.makeMetrics --input dailies -o <std> -y Y -t T --lowSun le0 --workers 8
+# once every tree tile is done:
+python -m modis_vcf.view.trainingManifest build --input dailies --manifest manifest_tree_Y.parq \
+    --predictors docs/predictors_tree.txt --root <std> -y Y -o splits/tree --workers 6 --lowSun le0
+python -m modis_vcf.view.fitAltModel --algo rf -o models/tree --xTrainPath splits/tree/xTrain.parq \
+    --yTrainPath splits/tree/yTrain.parq --trainingType pcttree --predictorFile docs/predictors_tree.txt \
+    --nEstimators 60 --maxFeatures sqrt --nJobs 12 --randomState 0 --minSamplesLeaf 1
+python -m modis_vcf.model.CompactForest models/tree/pcttree.bin models/tree/pcttree.cf
+
+# --- Prediction phase (year Y), per map tile T outside rows v15-v17 ---
+python -m modis_vcf.view.makeComposites tile -o <std> -y Y -t T --dailiesDir <dailies> --workers 4      # skip if kept
+python -m modis_vcf.view.makeMetrics --input dailies -o <std> -y Y -t T --lowSun le0 --workers 8        # skip if kept
+python -m modis_vcf.view.vcfPredict --input dailies -o maps -y Y -t T --metricsDir <std> \
+    --tc models/tree/pcttree.cf --tcn models/tree/pcttreeTopN.bin \
+    --nv <pooled>/pctbare_pooled_dailies_2000-2025.cf --nvn <pooled>/pctbare_pooled_dailies_2000-2025TopN.bin \
+    --nJobs 8 --tcAgg median --nvAgg median --lowSun le0
+# rule tiles (rows v15-v17): no composites, metrics or models
+python -m modis_vcf.view.vcfPredict -o maps -y Y -t <rule tiles>
+```
+
+- **No cloud-fallback tree model with dailies:** there is no `CloudFallback build`, no cloud-fallback split or fit, and no
+  `--cloudFallback*` options on the maps.
+- **`makeComposites`** builds the 8 periods of a tile (each about 20 min and 23 GB; `--workers` periods at once, so plan
+  `--workers` x 23 GB) and writes `composites.json` last. It can be restarted: periods already built are kept. It refuses a folder
+  built with other settings (e.g. with Aqua fill), so use one metrics root per year and setting.
+- **`makeMetrics` without `-m`** computes every available metric (more than the models need; same values, longer run). `-m` takes
+  metric names such as `UnsortedMonthlyBands`, not the predictor names in `docs/predictors_*.txt`.
+- **`--input dailies`** on `makeMetrics`, `trainingManifest build` and `vcfPredict`: MOD44C is never read, and a missing composite or
+  metric input stops the step (`NoMod44cInput`: rebuild that tile) instead of being replaced.
+- **`--tcAgg median --nvAgg median` are required** on the maps (the command's defaults, `mean`, are not the product).
+- **Tiles with no MOD44W** (h18v14 in every year) cannot be mapped: leave them out (Tile lists below; Known input gaps).
+- **Aqua fill (MCD44B, optional):** add `--aquaFill --work <work dir>` to `makeComposites` (the dailies folder must also hold MYD09GA,
+  MYD09GQ and MYDTBGA); the maps then write MCD44B by themselves (read from `composites.json`). The tree model is then fitted on
+  Aqua-fill composites too: use the same `makeComposites` options in both phases.
+
+This route was checked end to end on 2010 (tiles h12v09, h12v01, h20v06; dailies in the LAADS layout) against our year-driver run
+(2026-12-10: composites byte for byte, metrics, training rows, tree model, the release-file bare model and every map layer and
+dataset identical; only the version / time attributes and the bare model name in `InputDataProducts` differ).
+
+### B2. MOD44C input (as v1.9.0)
+
+Environment: `VCF_MOD44_DIR` (MOD44CH / MOD44CQ, the year and the next year) and `VCF_MOD44W_DIR`. Blend tiles (rows v06-v11) and the
+tree tiles also need the cloud-fallback composites (`<cf>`) and cloud counts (`<counts>`), made by `CloudFallback build` after the
+tile's standard metrics.
+
+```bash
+# --- Training phase (year Y) ---
+python -m modis_vcf.view.trainingManifest sample ...                       # as in B1
+# per tree tile T:
+python -m modis_vcf.view.makeMetrics -o <std> -y Y -t T --lowSun le0 --workers 8
+python -m modis_vcf.model.CloudFallback build T Y <std> <cf> <counts> 8
+# once every tree tile is done:
+python -m modis_vcf.view.trainingManifest build --manifest manifest_tree_Y.parq --predictors docs/predictors_tree.txt \
+    --root <std> -y Y -o splits/tree --workers 6 --lowSun le0
+python -m modis_vcf.view.trainingManifest build --manifest manifest_tree_Y.parq --predictors docs/predictors_tree.txt \
+    --root <cf> -y Y -o splits/cloudFallbackTree --workers 6 --lowSun off
+python -m modis_vcf.view.trainingManifest accept --cloudFallbackTree splits/cloudFallbackTree --standard splits/tree \
+    --counts <counts> --root <std> -y Y -o splits/cloudFallbackTree_accept.json          # exit 0 = PASS
+# fitAltModel + CompactForest for models/tree (as in B1) and for models/cloudFallbackTree from splits/cloudFallbackTree
+
+# --- Prediction phase (year Y), per map tile T outside rows v15-v17 ---
+python -m modis_vcf.view.makeMetrics -o <std> -y Y -t T --lowSun le0 --workers 8
+python -m modis_vcf.model.CloudFallback build T Y <std> <cf> <counts> 8                 # blend tiles (rows v06-v11) only
+python -m modis_vcf.view.vcfPredict -o maps -y Y -t T --metricsDir <std> \
+    --tc models/tree/pcttree.cf --tcn models/tree/pcttreeTopN.bin \
+    --nv <pooled>/pctbare_pooled_2000-2023.cf --nvn <pooled>/pctbare_pooled_2000-2023TopN.bin \
+    --nJobs 8 --tcAgg median --nvAgg median --lowSun le0 \
+    --cloudFallbackTree models/cloudFallbackTree/pcttree.cf --cloudFallbackTreeTopN models/cloudFallbackTree/pcttreeTopN.bin \
+    --cloudFallbackMetricsDir <cf> --counts <counts>                                       # last two lines: blend tiles only
+python -m modis_vcf.view.vcfPredict -o maps -y Y -t <rule tiles>
+```
+
+This route was checked end to end on 2019 against our v1.9.0 driver run (2026-11-25: every product value, model and training row
+identical). Points from that check: `CloudFallback build` refuses a tile whose cloud-fallback composites exist (after an interrupted
+attempt, delete that tile's `<cf>` folder first); the cloud-fallback split can store one column as `float64` instead of `int16`
+(same values, same model: compare splits by value, not by bytes); the training phase needs a node with at least 64 GB
+(`CompactForest` peaks at about 55 GB).
+
+### Tile lists
+
+Every tile that has MOD44W (318, the same in every year 2000-2025) can be mapped; the 27 rule tiles are rows v15-v17 of that list:
+h14v15-h14v17, h15v15-h15v17, h16v16, h16v17, h17v15-h17v17, h18v15-h18v17, h19v15-h19v17, h20v15-h20v17, h21v15-h21v17, h22v15,
+h22v16, h23v15, h23v16. The tree training tiles are `docs/tree_tiles.txt`.
 
 ## The pooled bare model (a ready-made model)
 
@@ -315,7 +428,12 @@ MOD44C exists. Without the water mask the tile cannot be mapped. `runYear` gives
 `status/skipped_no_mod44w.txt` and logs the warning `No MOD44W, map skipped: h18v14`. Products for a year therefore have one tile
 fewer than the map tile list (318 of 319 in 2019). The year is complete without it, and no rerun will change that.
 
-**3. Rows v15-v17 (Antarctica): no MOD44C.** These tiles have no input composites by design. Unlike the v00 rule tiles, they have
+**3. Dailies input: missing days and polar night.** With `"input": "dailies"` a missing daily file is left out of its period;
+it is not a failure, and the step does not stop. Whole days are missing on every tile now and then (Terra outages, e.g. in August 2000,
+February 2016 and 2026 DOY 048), and polar-night days have no usable observation; a period with no present day is filled with 16000
+on the globe (the polar-night fill, ALGORITHM.md section 4a). An input check should not stop a year for these.
+
+**4. Rows v15-v17 (Antarctica): no MOD44C.** These tiles have no input composites by design. Unlike the v00 rule tiles, they have
 no metrics task: they are mapped from MOD44W only (ALGORITHM.md, section 8). A missing MOD44C there is not a gap.
 
 ## Environment variables
@@ -355,13 +473,16 @@ Measured on the Aqua-Terra Experiment runs (2019, 7 and 77 tiles, Intel nodes); 
 |---|---|---|
 | C7 dailies to read (MOD09GA + MOD09GQ + MODTBGA) | about 86-89 GB (v00 tiles about 4 times more) | about 25 TB |
 | Compositing (8 periods) | about 20 min and 23 GB RAM per period, so about 2.7 core-hours | about 800 core-hours |
+| Composites + metrics in one task (measured 2026-11, 1,164 full-tile tasks) | 2.0-2.7 CPU-hours on x86 (38-42 min on a 24-core node), 1.0 on Grace arm64 (18-19 min); peak 23 GB per process | about 650 CPU-hours (x86) |
 | Composites written | about 6 GB (0.74 GB per period, diagnostics off; diagnostics add about 7 GB) | about 1.7 TB (about 6 TB with diagnostics); deleted by `cleanup: after_map` |
 | Aqua fill merge (MCD44B only) | about 17 s and 0.6 GB per period, after both sensors are composited | small |
 
 With Aqua fill the inputs and the compositing double (both sensors). Metrics, splits, fits and maps cost the same as in the table
-above. Downloading one global sensor-year from LAADS took 1 to 3 days at the rates seen in 2026 (80-375 MB/s).
+above. **Memory limits of a scheduler:** under Slurm, composite + metrics tasks given 67 GB were killed for memory within minutes,
+although the process itself peaks at 23 GB (the limit also counts the file cache of the dailies read); with 100 GB per task every
+task ran. Plan 100 GB per task where the scheduler enforces memory limits that way. Downloading one global sensor-year from LAADS took 1 to 3 days at the rates seen in 2026 (80-375 MB/s).
 
-## Notes for MODAPS (v2.0.0)
+## Notes for MODAPS (v2.0.2)
 
 - **Inputs:** `"input": "dailies"` needs C7 MOD09GA, MOD09GQ and MODTBGA for DOY 065 of the year to DOY 064 of the next year, and
   MOD44W. With `"aquaFill": true` it also needs MYD09GA, MYD09GQ and MYDTBGA. MODTBGA / MYDTBGA and the C7 MOD09GA / GQ are on LAADS

@@ -15,8 +15,9 @@ Version: **v2.0.2** (see `CHANGELOG.md`). v2.0.0 added a second input path; v2.0
 - **`"input": "mod44c"`:** the Collection 7 MOD44CH / MOD44CQ composites (PGE72), exactly as v1.9.0.
 
 Both paths need MOD44W. The tree cover models are fitted every year, on the composites of the run. Non-vegetated uses one delivered
-model for every year, the **pooled bare model** (2000-2023, v1.9.0), which comes as a separate archive with its checksums
-([docs/RUNNING.md](docs/RUNNING.md)).
+model for every year, the **pooled bare model**: for MOD44C input the v1.9.0 model (2000-2023), for dailies input the v2.0.2 model
+(2000-2025, fitted on dailies composites). Each comes as a separate archive with its checksums ([docs/RUNNING.md](docs/RUNNING.md)).
+The year can be run by the year driver (`runYear`) or step by step with your own scripts (docs/RUNNING.md, section B).
 
 **Files needed to run, not in git:** the training labels and the pooled bare model are attached to the
 [v1.9.0 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v1.9.0) (`VCF_training_labels_7.0.1.tar.gz`, 83 MB; `pctbare_pooled_2000-2023_v1.9.0.tar.gz`, 1.8 GB;
