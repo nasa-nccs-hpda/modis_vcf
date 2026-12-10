@@ -101,6 +101,14 @@ class ProductType(ABC):
                                        self._yearTwoEndDay,
                                        self._dayStep))
         
+
+    # ------------------------------------------------------------------------
+    # noInput (v2.0.3)
+    # ------------------------------------------------------------------------
+    @property
+    def noInput(self) -> bool:
+        """True for a run whose composites come from dailies: the calendar only, no MOD44C input folder."""
+        return self._inputDir is None
     # ------------------------------------------------------------------------
     # bandXref
     # ------------------------------------------------------------------------

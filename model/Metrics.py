@@ -112,6 +112,18 @@ class Metrics(object):
         self._compDir = self._outDir / '2-Composites'
         self._metricsDir = self._outDir / '3-Metrics'
 
+        # The run's input must match the root's (v2.0.3): cached metrics of one source are never read with the other.
+        dailiesRoot = TileComposites.isDailies(self._outDir)
+
+        if getattr(productType, 'noInput', False) and not dailiesRoot and \
+                any(d.is_dir() and any(d.iterdir()) for d in (self._compDir, self._metricsDir)):
+            raise RuntimeError(str(self._outDir) + ' holds MOD44C composites or metrics (no ' + TileComposites.SOURCE +
+                               '), but this run reads composites from dailies: use a new metrics root.')
+
+        if not getattr(productType, 'noInput', False) and dailiesRoot:
+            raise RuntimeError(str(self._outDir) + ' holds composites from dailies (' + TileComposites.SOURCE +
+                               '), but this run reads MOD44C: run it with the dailies input (--input dailies).')
+
         self._dayDir.mkdir(parents=True, exist_ok=True)
         self._compDir.mkdir(parents=True, exist_ok=True)
         self._metricsDir.mkdir(parents=True, exist_ok=True)

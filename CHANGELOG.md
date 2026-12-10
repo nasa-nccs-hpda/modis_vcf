@@ -13,6 +13,36 @@ version are fitted with the recipe given here. Maintained with every code commit
 
 ---
 
+## v2.0.3 (tag `v2.0.3`, 2026-12-10, branch `mcarrol2/v2.0.0`): guards from the review of PR #16
+
+**No change to products** (guards only; exact). Six cases found in review (PR #16), each a run that is stopped and restarted
+differently, or a command used out of its order; each now stops with a message instead of giving wrong or misleading output:
+1. **A MOD44C root reused for dailies:** `buildTile` refuses a tile-year root that already holds composites or metrics with no
+   record of a dailies build, and `Metrics` refuses a root whose source does not match the run's input (dailies run on a MOD44C
+   root with cached composites / metrics, or a MOD44C run on a dailies root). Before, cached MOD44C metrics could be read beside new
+   dailies composites.
+2. **A keys build restarted with another manifest:** `buildTile` records the request (`composites.request.json`: input, product,
+   sensors, options, keys) before any worker starts; a restart resumes only the same request. Before, periods built at the old
+   label pixels were kept and the new manifest was recorded for the whole tile.
+3. **Keys-mode composites in a stand-alone map:** `VcfPredict` refuses them (the year driver already did).
+4. **A cleaned root reported as built:** `buildTile` checks that every period's composite files exist before returning "already
+   built" (the year driver's clean-up keeps `composites.json`).
+5. **A lone Aqua GA file:** `aquaAvailable` needs a day with all three Aqua files (GA, GQ, TBGA of the same tile and day) before
+   a year is made MCD44B. The rule "Aqua dailies for the year -> every tile MCD44B" (lead 2026-11-19) is unchanged.
+6. **`--product` mismatch:** checked before prediction, not after the layers (GeoTIFFs) are written.
+
+Also `ProductType.noInput`; the files write version 2.0.3 (PGEVersion / LocalVersionID, composites.json code tag; the tag is not
+part of the request, so v2.0.2 roots stay valid). Tests: `tests/test_Guards.py` (13) and
+`test_aqua_available_needs_a_complete_day`. Four earlier tests encoded the old behaviour and now follow the new rules: the two
+`test_aqua_available*` and `test_YearRun.py::test_dailies_settings` use complete Aqua days (a lone GA file is checked to stay
+MOD44B), and `test_DailiesNoMod44c.py::test_cached_composites_read_without_input` marks its root as built from dailies (an
+unmarked root is checked to be refused).
+Evidence: unit tests 123 passed, 64 skipped (C6.1 / integration); the new guard tests fail on v2.0.2. Exactness check
+`AT_v203_guards_20261210` (ngaproc202, 2026-12-10, VERDICT PASS) against the v2.0.2 stand-alone check run, h12v09 2010: a finished
+v2.0.2 root is reused unchanged (composites.json, every metrics file); a MOD44C run on it stops with the new message; its map equals
+v2.0.2 on all 7 GeoTIFF layers and 11 .h5 datasets (only GranuleID, version and production time differ); a fresh build gives the
+same 208 composite and diag files byte for byte, and its request file is removed.
+
 ## v2.0.2 (tag `v2.0.2`, 2026-12-09, branch `mcarrol2/v2.0.0`): keys mode for training composites; near-empty daily files
 
 **No change to products** (keys mode is off unless asked for). For the pooled bare model from dailies (lead 2026-11-19), the

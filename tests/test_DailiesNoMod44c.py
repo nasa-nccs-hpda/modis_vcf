@@ -1,4 +1,5 @@
 """v2.0.1: runs whose composites come from dailies never read MOD44C (ProductType noInput, NoMod44cInput)."""
+import json
 import logging
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import pytest
 import synthetic as syn
 from test_YearRun import spec, _yr                       # noqa: F401  (fixture)
 
+from modis_vcf.model import TileComposites
 from modis_vcf.model.Metrics import Metrics
 from modis_vcf.model.ProductType import NoMod44cInput
 from modis_vcf.model.ProductTypeMod44 import ProductTypeMod44
@@ -41,6 +43,10 @@ def test_cached_composites_read_without_input(smallTile, tmp_path):
     syn.writeInputs(tmp_path / 'in', 'h12v02', 2019)
     ref = syn.metricsRoot(tmp_path / 'in', tmp_path / 'metrics')
     a, xa = ref.getBandCube('Band_1')
+    # v2.0.3: a dailies run reads only a root recorded as built from dailies (composites.json); unrecorded, it is refused.
+    with pytest.raises(RuntimeError, match='holds MOD44C composites or metrics'):
+        Metrics('h12v02', 2019, _noInput(), tmp_path / 'metrics', logging.getLogger('test'))
+    (tmp_path / 'metrics' / 'h12v02' / '2019' / TileComposites.SOURCE).write_text(json.dumps({'input': 'dailies'}))
     mt = Metrics('h12v02', 2019, _noInput(), tmp_path / 'metrics', logging.getLogger('test'))
     b, xb = mt.getBandCube('Band_1')
     assert xa == xb and np.array_equal(a, b)

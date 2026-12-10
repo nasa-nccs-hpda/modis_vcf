@@ -22,8 +22,14 @@ number of keys and their checksum, so a root is never reused with other keys.  T
 
 Each period is a separate process (about 20 minutes and 23 GB per period and sensor on 2019 tiles); completed periods
 (diag summary.json) are not redone.
+
+Guards (v2.0.3): before any worker starts, buildTile records the request (composites.request.json: input, product, sensors,
+options, keys).  A restart resumes only with the same request; a root that already holds composites or metrics without such a
+record (MOD44C, or another build) is refused, so cached metrics never meet composites of another source.  A finished root
+(composites.json) whose composite files are gone (YearRun clean-up) is refused instead of reported as built.
 """
 
+import datetime
 import json
 import logging
 import multiprocessing
@@ -36,7 +42,8 @@ from modis_vcf.model import AquaFill, DailiesComposite as DC
 from modis_vcf.model import Sensor as S
 
 SOURCE = 'composites.json'
-CODE = 'modis_vcf 2.0.2'
+REQUEST = 'composites.request.json'
+CODE = 'modis_vcf 2.0.3'
 
 
 def source(tileYearRoot) -> dict:
@@ -52,7 +59,8 @@ def isDailies(tileYearRoot) -> bool:
 
 
 def aquaAvailable(dailiesDir: str, year: int) -> bool:
-    """True when the dailies folder has any Aqua GA file (any tile) dated within the processing year (either folder layout)."""
+    """True when the dailies folder has, for any tile, a day of the processing year with all three Aqua daily files (GA, GQ
+    and TBGA; either folder layout).  A lone GA file does not count (v2.0.3)."""
     days = {d.strftime('%Y%j') for p in DC.periods(year) for d in DC.daysOf(p)}
     prefix = S.AQUA.ga + '.A'
 
@@ -64,14 +72,41 @@ def aquaAvailable(dailiesDir: str, year: int) -> bool:
 
         with os.scandir(d) as it:
             for e in it:
-                if e.name.startswith(prefix) and e.name[len(prefix):len(prefix) + 7] in days:
+                if e.name.startswith(prefix) and e.name[len(prefix):len(prefix) + 7] in days and \
+                        _completeAquaDay(dailiesDir, e.name):
                     return True
                 # LAADS layout (v2.0.2): <PRODUCT>/<year>/<doy>/<file>
                 if e.is_dir() and len(e.name) == 3 and e.name.isdigit() and '%d%s' % (y, e.name) in days and \
-                        any(f.startswith(prefix) for f in os.listdir(e.path)):
+                        any(f.startswith(prefix) and _completeAquaDay(dailiesDir, f) for f in os.listdir(e.path)):
                     return True
 
     return False
+
+
+def _completeAquaDay(dailiesDir: str, gaName: str) -> bool:
+    """True when the GQ and TBGA files of the same tile and day as this Aqua GA file exist."""
+    parts = gaName.split('.')
+
+    if len(parts) < 4:
+        return False
+
+    try:
+        day = datetime.datetime.strptime(parts[1][1:], '%Y%j').date()
+    except ValueError:
+        return False
+
+    return all(DC.findDaily(dailiesDir, p, parts[2], day, S.AQUA.collection) for p in (S.AQUA.gq, S.AQUA.tbga))
+
+
+def _composited(root: Path, tile: str, ps: list) -> list:
+    """The periods of a finished root whose composite files are missing (deleted by a clean-up, for example)."""
+    return [p for p in ps if not DC.isDone(str(root), tile, p) or
+            not all(Path(DC.compositeName(str(root), tile, p, b)).exists() for b in DC.BANDS)]
+
+
+def _foreignOutputs(root: Path) -> list:
+    """Folders of a tile-year root that already hold files although no dailies build was recorded there."""
+    return [n for n in ('1-Days', '2-Composites', '3-Metrics', 'diag') if (root / n).is_dir() and any((root / n).iterdir())]
 
 
 def keysFromManifest(manifest, tile: str):
@@ -123,16 +158,37 @@ def buildTile(tile: str, year: int, dailiesDir: str, tileYearRoot, workRoot=None
                 sensors=['terra', 'aqua'] if aquaFill else ['terra'], aquaFill=aquaFill, options=asdict(options),
                 keys=None if keys is None else keysInfo(keysManifest, keys))
     have = source(root)
+    ps = DC.periods(year)
 
     if have is not None:
         if {k: have.get(k) for k in want} != want:
             raise RuntimeError('%s was built with %s, this run asks for %s: use a new metrics root.' %
                                (root / SOURCE, {k: have.get(k) for k in want}, want))
+        gone = _composited(root, tile, ps)
+        if gone:
+            raise RuntimeError('%s says the composites of %s %d are built, but period(s) %s are missing (deleted by a '
+                               'clean-up?): use a new metrics root.' % (root / SOURCE, tile, year, ', '.join(gone)))
         log.info('Composites of %s %d already built (%s).' % (tile, year, have['product']))
         return have
 
-    ps = DC.periods(year)
-    root.mkdir(parents=True, exist_ok=True)
+    # The request is recorded before any worker starts: a restart resumes only the same build (v2.0.3).
+    req = root / REQUEST
+
+    if req.exists():
+        asked = json.loads(req.read_text())
+        if asked != want:
+            raise RuntimeError('%s: a build of %s was started here with %s; this run asks for %s: use a new metrics root.' %
+                               (req, tile, asked, want))
+        log.info('Resuming the composites of %s %d (same request).' % (tile, year))
+    else:
+        found = _foreignOutputs(root) if root.is_dir() else []
+        if found:
+            raise RuntimeError('%s already holds %s but no record of a dailies build (MOD44C metrics, or an earlier build '
+                               'without a record): use a new metrics root.' % (root, ', '.join(found)))
+        root.mkdir(parents=True, exist_ok=True)
+        tmp = root / (REQUEST + '.part')
+        tmp.write_text(json.dumps(want, indent=1))
+        os.replace(tmp, req)
 
     if aquaFill:
         if workRoot is None:
@@ -173,6 +229,7 @@ def buildTile(tile: str, year: int, dailiesDir: str, tileYearRoot, workRoot=None
     tmp = root / (SOURCE + '.part')
     tmp.write_text(json.dumps(have, indent=1))
     os.replace(tmp, root / SOURCE)
+    req.unlink()
     return have
 
 

@@ -552,6 +552,9 @@ class VcfPredict(object):
         if self._treeCoverRf is None:
             raise ValueError(tid + ' is not a rule tile, and this VcfPredict has no models (forRuleTiles).')
 
+        # Checked before anything is predicted or written (v2.0.3): keys-mode composites and the product name.
+        product = self._tileProduct(tid, year)
+
         pctTc, sdTc = self._runPrediction(tid,
                                           year,
                                           self._treeCoverRf,
@@ -659,7 +662,6 @@ class VcfPredict(object):
         self._write(tid, year, 'Cloud', np.where(okMask, cloud, 0), noData=False)
 
         # MCD44B (composites with Aqua fill, TileComposites): the Aqua_Fill layer, one bit per period, as Quality / Cloud.
-        product = self._tileProduct(tid, year)
         extra = None
 
         if product == 'MCD44B':
@@ -674,10 +676,17 @@ class VcfPredict(object):
     # product and Aqua_Fill (v2.0.0)
     # ------------------------------------------------------------------------
     def _tileProduct(self, tid: str, year: int) -> str:
-        """MOD44B or MCD44B from the tile's composites; an explicit product must agree with them."""
+        """MOD44B or MCD44B from the tile's composites; an explicit product must agree with them.  Composites built in keys
+        mode (label pixels only, for training splits) are refused: they cannot make a map."""
 
         md = getattr(self, '_metricsDir', None)
         src = TileComposites.source(Path(md) / tid / str(year)) if md else None
+
+        if src and src.get('keys'):
+            raise ValueError('%s %d: its composites were built in keys mode (label pixels only, %s), for training splits; '
+                             'a map needs composites of the whole tile (makeComposites without --keys, in another metrics '
+                             'root).' % (tid, year, Path(md) / tid / str(year) / TileComposites.SOURCE))
+
         have = src['product'] if src else 'MOD44B'
 
         if self._product is not None and self._product != have:

@@ -133,7 +133,11 @@ def test_dailies_settings(spec):
     a = d / 'MYD09GA' / '2019'
     a.mkdir(parents=True)
     (a / 'MYD09GA.A2019200.h12v02.007.x.h5').write_bytes(b'')
-    y = _yr(d, s, 'spec2.json')
+    assert _yr(d, s, 'spec2.json').aquaFill is False                       # v2.0.3: a lone GA file is not an Aqua year
+    for p in ('MYD09GQ', 'MYDTBGA'):                                        # a complete Aqua day (GA, GQ, TBGA) is
+        (d / p / '2019').mkdir(parents=True)
+        (d / p / '2019' / ('%s.A2019200.h12v02.007.x.h5' % p)).write_bytes(b'')
+    y = _yr(d, s, 'spec3.json')
     c = y._commands('map:h17v15')[0]
     assert y.aquaFill is True and c[c.index('--product') + 1] == 'MCD44B'   # rule tiles too (one product per run)
 

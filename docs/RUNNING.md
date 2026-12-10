@@ -1,4 +1,4 @@
-# Running a year (modis_vcf v2.0.2: v1.9.0 plus composites from C7 dailies)
+# Running a year (modis_vcf v2.0.3: v1.9.0 plus composites from C7 dailies)
 
 One processing year (see [ALGORITHM.md](ALGORITHM.md), section 2: "2019" = 2019 day 065 to 2020 day 049) goes through five steps:
 
@@ -482,7 +482,7 @@ above. **Memory limits of a scheduler:** under Slurm, composite + metrics tasks 
 although the process itself peaks at 23 GB (the limit also counts the file cache of the dailies read); with 100 GB per task every
 task ran. Plan 100 GB per task where the scheduler enforces memory limits that way. Downloading one global sensor-year from LAADS took 1 to 3 days at the rates seen in 2026 (80-375 MB/s).
 
-## Notes for MODAPS (v2.0.2)
+## Notes for MODAPS (v2.0.3)
 
 - **Inputs:** `"input": "dailies"` needs C7 MOD09GA, MOD09GQ and MODTBGA for DOY 065 of the year to DOY 064 of the next year, and
   MOD44W. With `"aquaFill": true` it also needs MYD09GA, MYD09GQ and MYDTBGA. MODTBGA / MYDTBGA and the C7 MOD09GA / GQ are on LAADS
@@ -490,7 +490,16 @@ task ran. Plan 100 GB per task where the scheduler enforces memory limits that w
 - **`"input": "mod44c"`** keeps the v1.9.0 product from MOD44CH / MOD44CQ unchanged (proven byte for byte).
 - **MCD44B metadata is provisional:** LongName, platform "Terra, Aqua", grid `MCD44B_250m_GRID` and an empty DOI, until MODAPS
   supplies the MCD44B MCF.
-- **Version:** the files write PGEVersion / LocalVersionID 2.0.2 (2.0.1 for v2.0.1, 2.0.0 for v2.0.0). InputDataProducts lists one entry per daily product (file count,
+- **Version:** the files write PGEVersion / LocalVersionID 2.0.3 (2.0.2 for v2.0.2, 2.0.1 for v2.0.1, 2.0.0 for v2.0.0). InputDataProducts lists one entry per daily product (file count,
   first and last file name).
 - **Missing days** on LAADS are left out of the composites; they are not failures. A year with no Aqua dailies gives MOD44B with a
-  warning even when `"aquaFill"` is on.
+  warning even when `"aquaFill"` is on. Since v2.0.3 "Aqua dailies" means at least one day with all three Aqua files (MYD09GA,
+  MYD09GQ and MYDTBGA of the same tile and day); a lone GA file does not count.
+- **One metrics root per build (v2.0.3).** A tile-year root of the metrics folder belongs to one input and one compositing request
+  (input, Aqua fill, options, keys file). `makeComposites` records the request (`composites.request.json`) before any worker starts
+  and removes it when `composites.json` is written. A restarted build resumes only with the same request; a different request, or a
+  root that already holds MOD44C composites or metrics, stops with "use a new metrics root". The metrics step and `vcfPredict` stop
+  the same way when the run's input (`--input`) does not match the root. A root whose composites were deleted (the year driver's
+  clean-up keeps only `composites.json`) is not reported as built: delete the root, or use a new one, to rebuild it.
+- **Keys-mode composites** (`--keys`, for building training rows) never make a map: `vcfPredict` stops before predicting. The
+  product check (`--product` against `composites.json`) also runs before anything is predicted or written.

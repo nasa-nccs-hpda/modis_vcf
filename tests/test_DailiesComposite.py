@@ -162,25 +162,41 @@ def test_source_and_aqua_bits(tmp_path, monkeypatch):
     assert TileComposites.aquaFillBits(root, 'h12v09', 2019).tolist() == [[1, 128], [0, 6]]
 
 
+def _aquaDay(root, ydoy, tile='h12v09', sub=False, products=('MYD09GA', 'MYD09GQ', 'MYDTBGA')):
+    """Empty Aqua daily files of one day (flat or LAADS day-of-year layout)."""
+    for p in products:
+        d = root / p / ydoy[:4] / (ydoy[4:] if sub else '')
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ('%s.A%s.%s.007.x.h5' % (p, ydoy, tile))).write_bytes(b'')
+
+
 def test_aqua_available(tmp_path):
-    d = tmp_path / 'MYD09GA' / '2020'
-    d.mkdir(parents=True)
+    (tmp_path / 'MYD09GA' / '2020').mkdir(parents=True)
     assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
-    (d / 'MYD09GA.A2020070.h12v09.007.x.h5').write_bytes(b'')                # after the processing year 2019
+    _aquaDay(tmp_path, '2020070')                                            # after the processing year 2019
     assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
-    (d / 'MYD09GA.A2020064.h12v09.007.x.h5').write_bytes(b'')                # its last day
+    _aquaDay(tmp_path, '2020064')                                            # its last day
     assert TileComposites.aquaAvailable(str(tmp_path), 2019)
 
 
 def test_aqua_available_laads_layout(tmp_path):
     """v2.0.2: <PRODUCT>/<year>/<doy>/<file> (the LAADS layout) is read too."""
-    d = tmp_path / 'MYD09GA' / '2020' / '070'
-    d.mkdir(parents=True)
-    (d / 'MYD09GA.A2020070.h12v09.007.x.h5').write_bytes(b'')                # after the processing year 2019
+    _aquaDay(tmp_path, '2020070', sub=True)                                  # after the processing year 2019
     assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
-    d = tmp_path / 'MYD09GA' / '2020' / '064'
-    d.mkdir(parents=True)
-    (d / 'MYD09GA.A2020064.h12v09.007.x.h5').write_bytes(b'')                # its last day
+    _aquaDay(tmp_path, '2020064', sub=True)                                  # its last day
+    assert TileComposites.aquaAvailable(str(tmp_path), 2019)
+
+
+def test_aqua_available_needs_a_complete_day(tmp_path):
+    """v2.0.3: a lone GA file (or GA + GQ without TBGA) does not make a year Aqua (MCD44B); GA, GQ and TBGA of the same
+    tile and day do, in either layout, also mixed."""
+    _aquaDay(tmp_path, '2019100', products=('MYD09GA',))
+    assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
+    _aquaDay(tmp_path, '2019100', products=('MYD09GQ',), sub=True)
+    assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
+    _aquaDay(tmp_path, '2019100', tile='h13v09', products=('MYDTBGA',))     # another tile: still incomplete
+    assert not TileComposites.aquaAvailable(str(tmp_path), 2019)
+    _aquaDay(tmp_path, '2019100', products=('MYDTBGA',), sub=True)
     assert TileComposites.aquaAvailable(str(tmp_path), 2019)
 
 
