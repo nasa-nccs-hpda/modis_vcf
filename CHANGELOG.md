@@ -13,6 +13,14 @@ version are fitted with the recipe given here. Maintained with every code commit
 
 ---
 
+## Unreleased
+
+- **Docs: release files are on the v2.0.3 release (2026-12-11; hash filled in by the next commit).** No code change. The pooled bare
+  model from dailies (`pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` and both `.sha256` files) and the MODAPS tile lists
+  (`All_Tiles_MOD44W_2000-2025.txt`, 318 tiles; `Rule_Tiles_v15_v17_MOD44W_2000-2025.txt`, 27 tiles) are attached to the
+  [v2.0.3 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v2.0.3). README.md, docs/RUNNING.md and the v2.0.2 entry
+  below pointed to a v2.0.2 release, which was never made (v2.0.2 is a tag only); they now point to v2.0.3. File names unchanged.
+
 ## v2.0.3 (tag `v2.0.3`, 2026-12-10, branch `mcarrol2/v2.0.0`): guards from the review of PR #16
 
 **No change to products** (guards only; exact). Six cases found in review (PR #16), each a run that is stopped and restarted
@@ -64,7 +72,7 @@ compositor can build its composites only at the label pixels of a training manif
   fbclass), fill elsewhere; G1 the 21 bare predictors at the B2 bare split's keys = its xTrain / xTest rows (h16v02 8,014 / 1,986,
   h20v06 136,045 / 34,022). Per-pixel work per period 0-5 s (full mode about 15 min); a period is now read-bound, 4-9 min.
 - **Pooled bare model from dailies (model, not code; lead adopted P26-D 2026-11-25, release file 2026-12-09):** for runs with
-  `"input": "dailies"`, `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` (1.9 GB; unzips to the 5.0 GB `.tar`) is attached to the v2.0.2 release: the v1.9.0 recipe
+  `"input": "dailies"`, `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` (1.9 GB; unzips to the 5.0 GB `.tar`) is attached to the v2.0.3 release (there is no v2.0.2 release page): the v1.9.0 recipe
   (35 bare tiles, labels 7.0.1, 21 predictors, pooled split seed 0, rf 60 / sqrt / leaf 1 / seed 0, compact forest) on B2 dailies
   composites, years 2000-2025. Arrays copied byte for byte from the evaluated model. `"input": "mod44c"` keeps the v1.9.0 model. Evidence:
   the project's Reports/composite_eval/Pooled_Bare_Dailies_Results.md and P26D_TimeSeries_Results.md (6 tiles x 2000-2025, as stable
