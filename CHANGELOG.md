@@ -13,9 +13,146 @@ version are fitted with the recipe given here. Maintained with every code commit
 
 ---
 
-## Unreleased
+## v2.0.3 (tag `v2.0.3`, 2026-12-10, branch `mcarrol2/v2.0.0`): guards from the review of PR #16
 
-### Tile lists for the training manifests (docs only, 2026-11-25; hash filled in by the next commit)
+**No change to products** (guards only; exact). Six cases found in review (PR #16), each a run that is stopped and restarted
+differently, or a command used out of its order; each now stops with a message instead of giving wrong or misleading output:
+1. **A MOD44C root reused for dailies:** `buildTile` refuses a tile-year root that already holds composites or metrics with no
+   record of a dailies build, and `Metrics` refuses a root whose source does not match the run's input (dailies run on a MOD44C
+   root with cached composites / metrics, or a MOD44C run on a dailies root). Before, cached MOD44C metrics could be read beside new
+   dailies composites.
+2. **A keys build restarted with another manifest:** `buildTile` records the request (`composites.request.json`: input, product,
+   sensors, options, keys) before any worker starts; a restart resumes only the same request. Before, periods built at the old
+   label pixels were kept and the new manifest was recorded for the whole tile.
+3. **Keys-mode composites in a stand-alone map:** `VcfPredict` refuses them (the year driver already did).
+4. **A cleaned root reported as built:** `buildTile` checks that every period's composite files exist before returning "already
+   built" (the year driver's clean-up keeps `composites.json`).
+5. **A lone Aqua GA file:** `aquaAvailable` needs a day with all three Aqua files (GA, GQ, TBGA of the same tile and day) before
+   a year is made MCD44B. The rule "Aqua dailies for the year -> every tile MCD44B" (lead 2026-11-19) is unchanged.
+6. **`--product` mismatch:** checked before prediction, not after the layers (GeoTIFFs) are written.
+
+Also `ProductType.noInput`; the files write version 2.0.3 (PGEVersion / LocalVersionID, composites.json code tag; the tag is not
+part of the request, so v2.0.2 roots stay valid). Tests: `tests/test_Guards.py` (13) and
+`test_aqua_available_needs_a_complete_day`. Four earlier tests encoded the old behaviour and now follow the new rules: the two
+`test_aqua_available*` and `test_YearRun.py::test_dailies_settings` use complete Aqua days (a lone GA file is checked to stay
+MOD44B), and `test_DailiesNoMod44c.py::test_cached_composites_read_without_input` marks its root as built from dailies (an
+unmarked root is checked to be refused).
+Evidence: unit tests 123 passed, 64 skipped (C6.1 / integration); the new guard tests fail on v2.0.2. Exactness check
+`AT_v203_guards_20261210` (ngaproc202, 2026-12-10, VERDICT PASS) against the v2.0.2 stand-alone check run, h12v09 2010: a finished
+v2.0.2 root is reused unchanged (composites.json, every metrics file); a MOD44C run on it stops with the new message; its map equals
+v2.0.2 on all 7 GeoTIFF layers and 11 .h5 datasets (only GranuleID, version and production time differ); a fresh build gives the
+same 208 composite and diag files byte for byte, and its request file is removed.
+
+## v2.0.2 (tag `v2.0.2`, 2026-12-09, branch `mcarrol2/v2.0.0`): keys mode for training composites; near-empty daily files
+
+**No change to products** (keys mode is off unless asked for). For the pooled bare model from dailies (lead 2026-11-19), the
+compositor can build its composites only at the label pixels of a training manifest:
+- `DailiesComposite.composite(keys=...)`: each day is read whole, then cut to the keys before the per-pixel work; the outputs are
+  full-tile files with fill elsewhere (bands FILL, qa / cloudfb 0, fbclass -1), so the metrics step is unchanged. Not with otherOrbit
+  or diag.
+- `TileComposites.buildTile(keysManifest=...)`, `keysFromManifest`, `keysInfo` (recorded in composites.json); year spec
+  `"compositeKeys"` (splits only: no mapTiles, every fitted model `splitOnly`, Terra only); `makeComposites --keys`.
+- Tests: `tests/test_DailiesKeys.py` (8 tests: keys mode = full mode at the keys on synthetic days, four option sets). 105 passed.
+- **Fix (2026-11-25, `b906ab5`): a day with no compact `_c` datasets no longer crashes `readDay`.** C7 daily
+  files of a near-empty day (Terra h31v09 2026 DOY 008, reprocessed 2026-11: 6 of 1.44 M 1 km pixels observed) carry no `<name>_c`
+  arrays, because no pixel has a second observation; `readDay` read `BAND31_c` unconditionally (KeyError). New `compact()` returns an
+  empty array then, and `Pick1km.take` already uses layer 1 or fill. **Exact** for every file with `_c` arrays (h31v09 2026-01-07 and
+  01-09: all readDay fields identical to `4300f16`). Test `test_compact_missing_is_empty`. Found in the pooled bare dailies run
+  (Reports/composite_eval/Pooled_Bare_Dailies_Results.md).
+- Evidence on real data: `FullRuns/AT_pooledbare_dailies_20261119/gates` (2026-11-19, 4 / 4 PASS, `VCF_MOD44_DIR` unset): 2019 h16v02
+  (10,000 keys) and h20v06 (170,067 keys): G0 composites = the B2 composites at every key (8 bands x 8 periods, qa, cloudfb,
+  fbclass), fill elsewhere; G1 the 21 bare predictors at the B2 bare split's keys = its xTrain / xTest rows (h16v02 8,014 / 1,986,
+  h20v06 136,045 / 34,022). Per-pixel work per period 0-5 s (full mode about 15 min); a period is now read-bound, 4-9 min.
+- **Pooled bare model from dailies (model, not code; lead adopted P26-D 2026-11-25, release file 2026-12-09):** for runs with
+  `"input": "dailies"`, `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` (1.9 GB; unzips to the 5.0 GB `.tar`) is attached to the v2.0.2 release: the v1.9.0 recipe
+  (35 bare tiles, labels 7.0.1, 21 predictors, pooled split seed 0, rf 60 / sqrt / leaf 1 / seed 0, compact forest) on B2 dailies
+  composites, years 2000-2025. Arrays copied byte for byte from the evaluated model. `"input": "mod44c"` keeps the v1.9.0 model. Evidence:
+  the project's Reports/composite_eval/Pooled_Bare_Dailies_Results.md and P26D_TimeSeries_Results.md (6 tiles x 2000-2025, as stable
+  as the v1.9.0 model). docs/RUNNING.md (pooled bare model) gives the checksums and the spec lines.
+- **The split of a dailies year never opens MOD44C (fix, 2026-12-09, db47c55).** `trainingManifest build`
+  built the MOD44C product type in every case, so a dailies split failed unless `VCF_MOD44_DIR` was set (our runs pointed it at an
+  empty folder), contrary to the docs. New option `--input {mod44c,dailies}` (default `mod44c`, unchanged), as on `makeMetrics` and
+  `vcfPredict`; the year driver passes `--input dailies` on dailies years. **Exact** (the split reads the same metrics files). Tests:
+  `test_split_commands_pass_input`, `test_split_cli_dailies_needs_no_mod44_dir`.
+- **Dailies in the LAADS folder layout (2026-12-09, 8113c5f).** `findDaily` and `aquaAvailable` also read
+  `<dailies>/<PRODUCT>/<year>/<doy>/<file>`, besides `<dailies>/<PRODUCT>/<year>/<file>`; with both, the newest file name wins.
+  **Exact** for the old layout (3,285 lookups on the 2010 dailies: same files). Tests: `test_find_daily_both_layouts`,
+  `test_aqua_available_laads_layout`.
+- **Docs: running without the year driver (2026-12-09).** RUNNING.md section B gives the training and prediction phases with the
+  command-line tools alone, for dailies (B1) and MOD44C (B2) input (MODAPS runs its own scripts; the MOD44C route was checked on
+  2026-11-25); dailies gaps; measured composite + metrics cost and the scheduler memory note.
+- Evidence for the dailies stand-alone route: Reports/project/v2.0.2_Standalone_Route_Check_Plan.md: check run 2026-12-09/10 (2010,
+  h12v09 / h12v01 / h20v06) **PASS** - composites, metrics, split, tree model, release-file bare model and all map layers identical
+  to the driver run; only version / time attributes and the bare model name in InputDataProducts differ.
+- **Version in the files:** PGEVersion / LocalVersionID and the composites' `composites.json` code tag say 2.0.2 (lead 2026-12-09).
+  Metadata only; no value changes.
+
+---
+
+## v2.0.1 (tag `v2.0.1`, 2026-11-19, branch `mcarrol2/v2.0.0`): dailies runs never read MOD44C
+
+**Values exact.** With `"input": "dailies"`, v2.0.0 still opened the MOD44C product type in the metrics and map
+steps, so `VCF_MOD44_DIR` had to be set to an existing folder. Worse, if a composite or metric input was missing from the metrics
+folder, the MOD44C code would have rebuilt it from MOD44C (mixing inputs), or, with no MOD44C file, used an empty day (10000) with
+only a warning, because a missing granule is a `RuntimeError` that the MOD44C path turns into an empty day.
+
+- `ProductType` / `ProductTypeMod44` take `noInput=True`: the period calendar only, no input folder; `findFile` then raises the new
+  `NoMod44cInput` (deliberately not a `RuntimeError`, so it is not swallowed).
+- The year driver uses it for dailies metrics and passes `--input dailies` to the map step; `view/vcfPredict.py` and
+  `view/makeMetrics.py` take `--input {mod44c,dailies}` (default `mod44c`, unchanged).
+- `VCF_MOD44_DIR` is no longer needed for dailies runs; it stays required for `"input": "mod44c"`.
+- Tests: `tests/test_DailiesNoMod44c.py` (5 tests). 97 passed.
+- **Version in the files:** PGEVersion / LocalVersionID and the composites' `composites.json` code tag say 2.0.1 (lead 2026-11-19).
+  Metadata only; no value changes.
+- Evidence: `FullRuns/AT_v201check_20261119` (2026-11-19, 4 / 4 PASS): h09v05 dailies with `VCF_MOD44_DIR` **unset**: composites = B2
+  byte for byte (G1b), maps = B2 maps and = the v2.0.0 gate maps by value (G4b, G4c); h09v05 `"input": "mod44c"` maps = v1.9.0 (G3).
+
+---
+
+## v2.0.0 (tag `v2.0.0`, 2026-11-19, branch `mcarrol2/v2.0.0`): composites from C7 dailies, optional Aqua fill (MCD44B)
+
+**Input change; product values change by design.** A separate delivery from v1.9.0 (lead 2026-11-19); v1.9.0 is unchanged.
+
+- **Composites from dailies (default input).** The metrics step can build its 8 composites from the C7 daily surface reflectance
+  (MOD09GA + MOD09GQ + MODTBGA, first layer) instead of reading MOD44C, with the Aqua-Terra Experiment's **B2** rules
+  (`model/DailiesComposite.py`, `model/TileComposites.py`; command line `view/makeComposites.py`):
+  - good days: B1 tests, with sun limit 72;
+  - fallback: least-bad days, F1 to F4, with the v1.9.0 NDVI / NIR guard on F3;
+  - polar night: filled with 16000.
+
+  The year spec must now say `"input": "dailies"` (with `"dailiesDir"`) or `"input": "mod44c"`, and a spec without it stops
+  (lead 2026-11-19). `"input": "mod44c"` is v1.9.0's path unchanged.
+- **Aqua fill (option, off by default; spec `"aquaFill": true`).** Aqua good days (MYD09GA / GQ / MYDTBGA) fill Terra pixels with no
+  good day in a period (`model/AquaFill.py`; no offset adjustment; only where Aqua Band 6 is valid).
+  - The products are then **MCD44B**: file name, grid `MCD44B_250m_GRID`, root metadata, and an eighth layer `Aqua_Fill` (one bit
+    per period) with the attribute `AquaFillPercentLand`.
+  - Every tile of such a run is MCD44B. If there are no Aqua dailies for the year, the run is Terra only (MOD44B) with a warning.
+  - The MCD44B names are provisional until MODAPS supplies the MCD44B MCF; there is no DOI yet.
+- **Diagnostics optional** (spec `"compositeDiag"`, `makeComposites --diag`; off by default, lead 2026-11-19): only fbclass, Aqua
+  b6_n, the merge's fill_src and summary.json are written unless asked (the full set is about 7 GB per Aqua-fill tile).
+- **Version in the files:** PGEVersion / LocalVersionID now say 2.0.0 (v1.9.0 still wrote 1.7.1). InputDataProducts of a dailies
+  map lists one entry per daily product (file count, first and last file name).
+- **Sensors are descriptions** (`model/Sensor.py`: Terra, Aqua), so another sensor (e.g. VIIRS) can be added without changing the
+  compositing rules.
+- **Composite options**, all off by default (`CompositeOptions`): C2 other orbit, C3 F2 aerosol-first, F3 single day, no F3 guard,
+  B0 rules, no polar fill. Each reproduces its experiment switch.
+- **Rules that apply only to MOD44C** are left out for dailies composites: zenith-only NDVI on the Greenland tiles and the low-sun
+  cache guard (the compositor clamps low sun itself). The cloud-fallback tree blend is allowed only with `"input": "mod44c"`.
+- **Models:** the tree model is fitted every year, as in v1.9.0: on Terra composites for MOD44B and on Aqua-fill composites for
+  MCD44B. Non-vegetated uses the v1.9.0 pooled bare model until a pooled model from dailies is fitted (done: v2.0.2).
+- **Evidence:** exactness gates against the Aqua-Terra Experiment runs, `FullRuns/AT_v200gates2_20261119` (2026-11-19, 38 / 38 PASS):
+  Terra composites = B2 and Aqua-fill composites + diagnostics = the Aqua fill run, byte for byte on the 7 standard tiles; maps equal
+  the runs' maps; `"input": "mod44c"` = v1.9.0 byte for byte (h09v05, h12v09); each composite option reproduces its experiment
+  switch. The no-Aqua fallback is covered by a synthetic unit test. Unit tests: 92 passed.
+- **Docs:** README, ALGORITHM (section 4a, the dailies rules; MCD44B file), BUILD (the dailies folder) and RUNNING (cost per
+  tile-year, notes for MODAPS) describe v2.0.0. The docs of `mcarrol2/dev` after v1.9.0 (below) are merged in. Known wart:
+  `VCF_MOD44_DIR` must still be set with `"input": "dailies"` (fixed in v2.0.1).
+
+---
+
+## Docs after v1.9.0 (branch `mcarrol2/dev`, merged into `mcarrol2/v2.0.0` 2026-11-19 and 2026-12-09)
+
+### Tile lists for the training manifests (docs only, 2026-11-25, `3331a06`)
 
 **No code or value change.** `docs/RUNNING.md` (step 1) named `tree_tiles.txt` / `bare_tiles.txt` without saying they are lists the
 user makes, so they read as missing files. The lists now ship as `docs/tree_tiles.txt` (63 tiles) and `docs/bare_tiles.txt` (35),
