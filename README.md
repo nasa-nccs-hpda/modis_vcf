@@ -21,7 +21,8 @@ The year can be run by the year driver (`runYear`) or step by step with your own
 
 **Files needed to run, not in git:** the training labels and the pooled bare model are attached to the
 [v1.9.0 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v1.9.0) (`VCF_training_labels_7.0.1.tar.gz`, 83 MB; `pctbare_pooled_2000-2023_v1.9.0.tar.gz`, 1.8 GB;
-each with a `.sha256`). Runs with `"input": "dailies"` use the pooled bare model from dailies instead, attached to the v2.0.2 release (`pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz`, 1.9 GB, with its `.sha256` files). The tree labels are needed every year (tree cover is fitted each year); the model is needed for the
+each with a `.sha256`). Runs with `"input": "dailies"` use the pooled bare model from dailies instead, attached to the
+[v2.0.3 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v2.0.3) (`pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz`, 1.9 GB, with its `.sha256` files). The tree labels are needed every year (tree cover is fitted each year); the model is needed for the
 non-vegetated layer. How to check and unpack them: [docs/RUNNING.md](docs/RUNNING.md) and [docs/TRAINING_LABELS.md](docs/TRAINING_LABELS.md).
 
 ## Documentation
