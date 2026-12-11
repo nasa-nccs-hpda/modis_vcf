@@ -322,7 +322,9 @@ attempt, delete that tile's `<cf>` folder first); the cloud-fallback split can s
 
 Every tile that has MOD44W (318, the same in every year 2000-2025) can be mapped; the 27 rule tiles are rows v15-v17 of that list:
 h14v15-h14v17, h15v15-h15v17, h16v16, h16v17, h17v15-h17v17, h18v15-h18v17, h19v15-h19v17, h20v15-h20v17, h21v15-h21v17, h22v15,
-h22v16, h23v15, h23v16. The tree training tiles are `docs/tree_tiles.txt`.
+h22v16, h23v15, h23v16. Both lists, one tile per line, are attached to the
+[v2.0.3 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v2.0.3) as `All_Tiles_MOD44W_2000-2025.txt` and
+`Rule_Tiles_v15_v17_MOD44W_2000-2025.txt`. The tree training tiles are `docs/tree_tiles.txt`.
 
 ## The pooled bare model (a ready-made model)
 
@@ -359,12 +361,13 @@ stops on any mismatch or unlisted file.
 
 **With `"input": "dailies"` (v2.0.2): the pooled bare model from dailies.** Runs on dailies composites use a pooled bare model
 fitted on dailies composites: the same 35 bare training tiles, labels, 21 predictors and recipe, years 2000-2025 (11,104,177 rows;
-lead 2026-11-25). It is attached to the [v2.0.2 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v2.0.2) as
+lead 2026-11-25). It is attached to the [v2.0.3 release](https://github.com/nasa-nccs-hpda/modis_vcf/releases/tag/v2.0.3) as
 `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz` (1.9 GB; SHA-256 `927c84a58d41081a4de17845b0c24ab6f1e6fee12516cc37a5517471dd3c1a6c`, in
 `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.gz.sha256`). Unzipped it is `pctbare_pooled_dailies_2000-2025_v2.0.2.tar` (5.0 GB; SHA-256
 `6c5bfed83540c7ca2fa2a1dfe0680d39f1fd158298b86dfc4b84878e35c9d9e3`, in `pctbare_pooled_dailies_2000-2025_v2.0.2.tar.sha256`). The archive holds one folder,
 `pctbare_pooled_dailies_2000-2025/`, laid out as above (`pctbare_pooled_dailies_2000-2025.cf/`, `pctbare_pooled_dailies_2000-2025TopN.bin`, `pctbare_pooled_dailies_2000-2025.sha256`); `pctbare_pooled_dailies_2000-2025.cf/meta.json` records the recipe and checksums.
-Download, check and unpack it the same way (release `v2.0.2`, these names), and give it in the dailies years' specs:
+Download, check and unpack it the same way (release `v2.0.3`, these names; the file name keeps `v2.0.2`, the version that
+introduced the model), and give it in the dailies years' specs:
 
 ```json
   "bare": {"trainingType": "pctbare",
