@@ -6,7 +6,7 @@ trainingManifest.py sample --labels <pattern with {tile}> --tiles <file> --train
   fresh-sample mode: the sample drawn from the label rasters (TrainingManifest.sample).
 trainingManifest.py build --manifest <manifest.parq> --predictors <file> --root <metrics root> [--roots <file>]
                     -y <year> -o <split dir> [--tiles <file>] [--keysOnly] [--lowSun le0|s70|off] [--lowSunCheck on|off]
-                    [--workers N]
+                    [--workers N] [--input mod44c|dailies]
   --roots: lines "<tile> <metrics root>" overriding --root for those tiles.
 trainingManifest.py accept --cloudFallbackTree <cloud-fallback tree split dir> --standard <standard split dir>
                     --counts <cloud-fallback counts dir> --root <standard metrics root> [--roots <file>] -y <year>
@@ -66,6 +66,9 @@ def main():
     bu.add_argument('--lowSun', choices=['le0', 's70', 'off'], default=None)
     bu.add_argument('--lowSunCheck', choices=['on', 'off'], default=None)
     bu.add_argument('--workers', type=int, default=1, help='Processes computing the tiles (same split for any number).')
+    bu.add_argument('--input', choices=['mod44c', 'dailies'], default='mod44c',
+                    help='Where the composites under --root come from (v2.0.2). dailies (after makeComposites): MOD44C is never '
+                         'read, VCF_MOD44_DIR is not needed, and a missing composite stops the step.')
 
     ac = sub.add_parser('accept')
     ac.add_argument('--cloudFallbackTree', type=Path, required=True, help='Cloud-fallback tree split (built from the cloud-fallback root, low-sun off).')
@@ -122,7 +125,7 @@ def main():
                            args.predictors.read_text().split(),
                            lambda t: roots.get(t, args.root),
                            args.y,
-                           ProductTypeMod44(MOD44_DIR),
+                           ProductTypeMod44(None, noInput=True) if args.input == 'dailies' else ProductTypeMod44(MOD44_DIR),
                            args.o,
                            logger,
                            tiles=tiles,
